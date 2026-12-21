@@ -21,6 +21,14 @@ for name, build_role in [('is_incoming_only', 'receiver'), ('is_outgoing_only', 
 old = '    pub fn get_option(k: &str) -> String {\n'
 assert text.count(old) == 2  # Config and LocalConfig have separate getters.
 new = old + '''        if matches!(option_env!("SRS_ROLE"), Some("receiver") | Some("controller")) {
+            if option_env!("SRS_ROLE") == Some("controller") {
+                match k {
+                    "allow-websocket" => return "Y".to_owned(),
+                    "api-server" => return "https://sotecno.mx".to_owned(),
+                    "allow-insecure-tls-fallback" => return "N".to_owned(),
+                    _ => {}
+                }
+            }
             match k {
                 "custom-rendezvous-server" => return "sotecno.mx:22116".to_owned(),
                 "relay-server" => return "sotecno.mx:22117".to_owned(),
