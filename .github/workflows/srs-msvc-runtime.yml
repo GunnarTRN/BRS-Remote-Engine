@@ -1,0 +1,46 @@
+name: SRS app-local Microsoft runtime
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/srs-1.0.0]
+    paths: ['.github/workflows/srs-msvc-runtime.yml']
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Collect signed redistributable CRT files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $vswhere=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs=(& $vswhere -latest -products '*' -property installationPath | Select-Object -First 1)
+          if(-not $vs){throw 'Visual Studio installation absent'}
+          $version=Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Where-Object Name -match '^\d+\.\d+\.\d+$' | Sort-Object {[version]$_.Name} -Descending | Select-Object -First 1
+          $crt=Get-ChildItem "$($version.FullName)\x64" -Directory | Where-Object Name -like 'Microsoft.VC*.CRT' | Select-Object -First 1
+          if(-not $crt -or !(Test-Path "$($crt.FullName)\vcruntime140.dll")){throw 'Redistributable x64 CRT missing'}
+          New-Item -ItemType Directory -Path crt-artifact | Out-Null
+          $rows=@()
+          Get-ChildItem $crt.FullName -File -Filter '*.dll' | ForEach-Object {
+            $sig=Get-AuthenticodeSignature $_.FullName
+            if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft Corporation'){throw "Unverified Microsoft runtime: $($_.Name)"}
+            Copy-Item $_.FullName crt-artifact
+            $rows += [ordered]@{name=$_.Name;sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash;version=$_.VersionInfo.FileVersion;signature=$sig.Status.ToString();signer=$sig.SignerCertificate.Subject;source=$_.FullName}
+          }
+          [ordered]@{commit=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;source='Visual Studio redistributable x64 CRT directory';files=$rows} | ConvertTo-Json -Depth 5 | Set-Content crt-artifact\CRT-PROVENANCE.json -Encoding UTF8
+          @'
+          Microsoft Visual C++ runtime libraries.
+          Copyright Microsoft Corporation. All rights reserved.
+          These redistributable libraries accompany SRS in its application folder.
+          Redistribution reference: https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution
+          App-local deployment: https://learn.microsoft.com/en-us/cpp/windows/walkthrough-deploying-a-visual-cpp-application-to-an-application-local-folder
+          Binary signatures and file provenance are recorded in CRT-PROVENANCE.json.
+          '@ | Set-Content crt-artifact\MICROSOFT-VC-RUNTIME.txt -Encoding UTF8
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: SRS-Microsoft-CRT-x64
+          path: crt-artifact/
+          if-no-files-found: error
+          retention-days: 14
