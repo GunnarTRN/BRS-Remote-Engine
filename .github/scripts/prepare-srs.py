@@ -27,6 +27,7 @@ for name in roots:
         new = old.replace("Burzam Remote Support", "Sotecno Remote Support")
         new = new.replace("Burzam.BRS", "Sotecno.SRS")
         new = new.replace("BRS", "SRS").replace("brs-", "srs-")
+        new = new.replace("brs.exe", "srs.exe")
         if new != old:
             path.write_text(new, encoding="utf-8")
             changed.append(str(path.relative_to(ROOT)))
