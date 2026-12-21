@@ -187,11 +187,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $manifest = Invoke-RestMethod 'https://storage.googleapis.com/flutter_infra_release/flutter/releases/releases_windows.json'
+          $manifest = Invoke-RestMethod 'https://storage.googleapis.com/flutter_infra_release/releases/releases_windows.json'
           $release = $manifest.releases | Where-Object { $_.version -eq $env:FLUTTER_VERSION -and $_.channel -eq 'stable' } | Select-Object -First 1
           if (-not $release -or -not $release.sha256) { throw 'Pinned Flutter release absent from official manifest' }
           $zip = Join-Path $env:RUNNER_TEMP 'flutter-sdk.zip'
-          Invoke-WebRequest -Uri ("https://storage.googleapis.com/flutter_infra_release/flutter/" + $release.archive) -OutFile $zip
+          Invoke-WebRequest -Uri ($manifest.base_url + "/" + $release.archive) -OutFile $zip
           if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $release.sha256) { throw 'Flutter archive hash mismatch' }
           $sdk = Join-Path $env:RUNNER_TEMP 'srs-sdk'
           New-Item -ItemType Directory -Force $sdk | Out-Null
