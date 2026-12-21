@@ -190,6 +190,16 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           architecture: x64
 
+      - name: Verify Flutter command path
+        shell: pwsh
+        run: |
+          $bin = Join-Path $env:FLUTTER_ROOT 'bin'
+          if (-not (Test-Path (Join-Path $bin 'flutter.bat'))) { throw "Flutter SDK missing: $bin" }
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+          $env:Path = "$bin;$env:Path"
+          flutter --version
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter SDK validation failed' }
+
       - name: Prepare Rust
         uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
         with:
@@ -321,7 +331,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $package = (Resolve-Path '.\srs-artifact\SRS-Remote-Engine-x64.exe').Path
-          $expectedExe = Join-Path $env:ProgramFiles 'SRS\brs.exe'
+          $expectedExe = Join-Path $env:ProgramFiles 'SRS\srs.exe'
           if ((Test-Path $expectedExe) -or (Get-Service SRS -ErrorAction SilentlyContinue)) {
             throw 'Runner is not clean for the SRS installation test'
           }
