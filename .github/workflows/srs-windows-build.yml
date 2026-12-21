@@ -183,19 +183,25 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
-      - name: Install Flutter
-        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          architecture: x64
-
-      - name: Verify Flutter command path
+      - name: Install and verify Flutter SDK
         shell: pwsh
         run: |
-          $bin = Join-Path $env:FLUTTER_ROOT 'bin'
+          $ErrorActionPreference = 'Stop'
+          $manifest = Invoke-RestMethod 'https://storage.googleapis.com/flutter_infra_release/flutter/releases/releases_windows.json'
+          $release = $manifest.releases | Where-Object { $_.version -eq $env:FLUTTER_VERSION -and $_.channel -eq 'stable' } | Select-Object -First 1
+          if (-not $release -or -not $release.sha256) { throw 'Pinned Flutter release absent from official manifest' }
+          $zip = Join-Path $env:RUNNER_TEMP 'flutter-sdk.zip'
+          Invoke-WebRequest -Uri ("https://storage.googleapis.com/flutter_infra_release/flutter/" + $release.archive) -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $release.sha256) { throw 'Flutter archive hash mismatch' }
+          $sdk = Join-Path $env:RUNNER_TEMP 'srs-sdk'
+          New-Item -ItemType Directory -Force $sdk | Out-Null
+          & 7z x $zip "-o$sdk" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter extraction failed' }
+          $root = Join-Path $sdk 'flutter'
+          $bin = Join-Path $root 'bin'
           if (-not (Test-Path (Join-Path $bin 'flutter.bat'))) { throw "Flutter SDK missing: $bin" }
           Add-Content -Path $env:GITHUB_PATH -Value $bin
+          Add-Content -Path $env:GITHUB_ENV -Value "FLUTTER_ROOT=$root"
           $env:Path = "$bin;$env:Path"
           flutter --version
           if ($LASTEXITCODE -ne 0) { throw 'Flutter SDK validation failed' }
